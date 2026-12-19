@@ -38,7 +38,13 @@ jobs:
         run: |
           mkdir -p Assets/Resources
           printf '{"url":"%s","anonKey":"%s"}' "${{ secrets.SUPABASE_URL }}" "${{ secrets.SUPABASE_ANON_KEY }}" > Assets/Resources/BackendConfig.json
-
+- name: Commit generated build files
+  run: |
+    git config user.name "github-actions[bot]"
+    git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+    rm -rf yolov8n.onnx yolov8n.pt zx.nupkg zx
+    git add -A
+    git commit -m "Prepare generated Android build files" || true
       - uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
