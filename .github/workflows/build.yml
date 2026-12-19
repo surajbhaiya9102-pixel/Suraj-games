@@ -1,0 +1,58 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Packages/manifest.json') }}
+          restore-keys: Library-Android-
+
+      # Person-detection model (YOLOv8n, COCO "person" class). NOTE: Ultralytics YOLO is AGPL-3.0.
+      - name: Export person detector to ONNX
+        run: |
+          pip install --quiet torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet ultralytics onnx onnxslim
+          yolo export model=yolov8n.pt format=onnx imgsz=320 opset=12 simplify=True
+          mkdir -p Assets/Resources
+          cp yolov8n.onnx Assets/Resources/person_detector.onnx
+
+      # Optional: QR generation/scanning (ZXing.Net). If this step fails the game still works with room IDs.
+      - name: Fetch ZXing.Net
+        continue-on-error: true
+        run: |
+          curl -fsSL -o zx.nupkg https://www.nuget.org/api/v2/package/ZXing.Net/0.16.9
+          unzip -o -q zx.nupkg 'lib/unity/*' -d zx
+          mkdir -p Assets/Plugins
+          cp zx/lib/unity/zxing.unity.dll Assets/Plugins/zxing.unity.dll
+          echo "-define:ZXING_PRESENT" > Assets/csc.rsp
+
+      - name: Write backend config
+        run: |
+          mkdir -p Assets/Resources
+          printf '{"url":"%s","anonKey":"%s"}' "${{ secrets.SUPABASE_URL }}" "${{ secrets.SUPABASE_ANON_KEY }}" > Assets/Resources/BackendConfig.json
+
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          unityVersion: 6000.0.23f1
+          buildMethod: ARFps.EditorTools.BuildScript.BuildAndroid
+          androidExportType: androidPackage
+          androidTargetSdkVersion: AndroidApiLevel34
+          buildName: ARArenaFPS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARArenaFPS-apk
+          path: build/Android
